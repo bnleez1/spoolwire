@@ -1,0 +1,58 @@
+{
+  "name": "spoolwire",
+  "productName": "Spoolwire",
+  "version": "1.0.0",
+  "description": "Cross-platform podcast client for Android phones/tablets and CachyOS Linux PCs with full pro settings and self-hosted sync",
+  "main": "electron/main.cjs",
+  "author": "Spoolwire Contributors",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "dev:server": "node server/index.mjs",
+    "dev:all": "concurrently -k -n web,sync -c cyan,magenta \"npm run dev\" \"npm run dev:server\"",
+    "dev:electron": "concurrently -k -n vite,electron -c cyan,green \"vite\" \"wait-on http://localhost:5173 && ELECTRON_DEV=1 electron .\"",
+    "dev:desktop": "concurrently -k -n vite,sync,electron -c cyan,magenta,green \"vite\" \"node server/index.mjs\" \"wait-on http://localhost:5173 && ELECTRON_DEV=1 electron .\"",
+    "build": "tsc --noEmit && vite build",
+    "build:electron": "npm run build && electron-builder --linux AppImage pacman tar.gz",
+    "build:electron:dir": "npm run build && electron-builder --linux --dir",
+    "android:init": "npm run build && npx cap add android",
+    "android:sync": "npm run build && npx cap sync android",
+    "android:open": "npx cap open android",
+    "android:run": "npx cap run android",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.2.0",
+    "idb": "^8.0.2",
+    "lucide-react": "^0.511.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zustand": "^5.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.2.0",
+    "@capacitor/cli": "^7.2.0",
+    "@tailwindcss/vite": "^4.1.4",
+    "@types/node": "^22.15.0",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "concurrently": "^9.1.2",
+    "electron": "^35.2.1",
+    "electron-builder": "^26.0.12",
+    "jsdom": "^26.1.0",
+    "tailwindcss": "^4.1.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.3",
+    "vitest": "^3.1.2",
+    "wait-on": "^8.0.3"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true,
+    "electron@35.7.5": true
+  }
+}

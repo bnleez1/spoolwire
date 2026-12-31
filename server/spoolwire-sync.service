@@ -1,0 +1,16 @@
+[Unit]
+Description=Spoolwire Self-Hosted Podcast Sync & RSS Proxy Server
+After=network-online.target
+
+[Service]
+Type=simple
+# Uses systemd %h specifier for your home directory. Update if cloned elsewhere.
+WorkingDirectory=%h/spoolwire
+ExecStart=/usr/bin/node %h/spoolwire/server/index.mjs
+Environment=PORT=8787
+Environment=HOST=0.0.0.0
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,32 @@
+appId: com.bnleez.spoolwire
+productName: Spoolwire
+copyright: Copyright © 2026 Spoolwire Contributors
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - electron/**/*
+  - public/icon.svg
+  - package.json
+extraMetadata:
+  main: electron/main.cjs
+linux:
+  category: AudioVideo
+  icon: public/icon.svg
+  desktop:
+    entry:
+      Name: Spoolwire
+      Comment: Cross-platform podcast client with pro playback controls
+      Categories: AudioVideo;Audio;Player;
+      StartupWMClass: spoolwire
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: pacman
+      arch:
+        - x64
+    - target: tar.gz
+      arch:
+        - x64
