@@ -84,10 +84,11 @@ See the full **[User Guide](./docs/USER_GUIDE.md)** for detailed installation st
 
 ## Privacy, Security & Legal
 
-- **Privacy**: Spoolwire is 100% local-first with zero telemetry, analytics, or ads. See [PRIVACY.md](./PRIVACY.md).
+- **Privacy**: Spoolwire™ is 100% local-first with zero telemetry, analytics, or ads. See [PRIVACY.md](./PRIVACY.md).
 - **Security**: Includes sanitized RSS HTML show notes, Electron sandboxing, SSRF-protected feed proxy, and token-authenticated sync. See [SECURITY.md](./SECURITY.md).
-- **Third-Party Content & Trademarks**: Podcast audio, feeds, and artwork belong to their respective creators and are fetched directly from public RSS feeds. Third-party app and platform names mentioned in documentation are trademarks of their respective owners.
+- **Trademarks**: **Spoolwire™** and the Spoolwire logo are trademarks of the Spoolwire Project. The MIT License applies to the source code only and does not grant trademark rights for modified forks or derivative apps. See [TRADEMARKS.md](./TRADEMARKS.md) and [NOTICE](./NOTICE).
+- **Third-Party Content**: Podcast audio, feeds, and artwork belong to their respective creators and are fetched directly from public RSS feeds. Third-party app and platform names mentioned in documentation are trademarks of their respective owners.
 
 ## License
 
-Released under the [MIT License](./LICENSE).
+Source code is released under the [MIT License](./LICENSE). Trademarks are reserved as described in [TRADEMARKS.md](./TRADEMARKS.md).

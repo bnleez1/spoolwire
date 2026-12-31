@@ -25,4 +25,6 @@ Spoolwire is an open-source RSS podcast client and does not host, own, or distri
 
 ## 4. Trademarks
 
-All product and company names referenced in documentation (including Android, Apple, iTunes, Pocket Casts, AntennaPod, Overcast, Castro, CachyOS, Arch Linux, and Tailscale) are trademarks™ or registered® trademarks of their respective holders. Use of them does not imply any affiliation with or endorsement by them.
+**Spoolwire™** and the Spoolwire logo are trademarks of the Spoolwire Project; see [TRADEMARKS.md](./TRADEMARKS.md) for usage guidelines.
+
+All third-party product and company names referenced in documentation (including Android, Apple, iTunes, Pocket Casts, AntennaPod, Overcast, Castro, CachyOS, Arch Linux, and Tailscale) are trademarks™ or registered® trademarks of their respective holders. Use of them does not imply any affiliation with or endorsement by them.
