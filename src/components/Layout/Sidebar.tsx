@@ -10,7 +10,6 @@ import {
   Plus,
   RefreshCw,
   Cloud,
-  Radio,
 } from 'lucide-react';
 import { usePodcastStore } from '../../store/usePodcastStore';
 import type { NavTab } from '../../types/podcast';
@@ -60,22 +59,6 @@ export const Sidebar: React.FC = () => {
         borderColor: 'var(--border-subtle)',
       }}
     >
-      {/* Brand header */}
-      <div className="flex items-center gap-3 px-4 lg:px-5 h-16 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-        <div
-          className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white shadow-md"
-          style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-hover))' }}
-        >
-          <Radio size={20} />
-        </div>
-        <div className="hidden lg:block min-w-0">
-          <div className="font-bold text-base tracking-tight truncate">Spoolwire</div>
-          <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
-            {settings.deviceName}
-          </div>
-        </div>
-      </div>
-
       {/* Primary Nav */}
       <nav className="flex-1 p-2.5 lg:p-3 space-y-1 overflow-y-auto">
         {navItems.map((item) => {

@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { Radio } from 'lucide-react';
 import { Sidebar } from './components/Layout/Sidebar';
 import { MobileNav } from './components/Layout/MobileNav';
 import { MiniPlayer } from './components/Player/MiniPlayer';
@@ -16,12 +17,14 @@ import { PodcastSettingsModal } from './components/Modals/PodcastSettingsModal';
 import { EpisodeDetailModal } from './components/Modals/EpisodeDetailModal';
 import { AddFeedModal } from './components/Modals/AddFeedModal';
 import { usePodcastStore } from './store/usePodcastStore';
+import { APP_BUILD_INFO } from './utils/buildInfo';
 
 export const App: React.FC = () => {
   const init = usePodcastStore((s) => s.init);
   const initialized = usePodcastStore((s) => s.initialized);
   const activeTab = usePodcastStore((s) => s.activeTab);
   const selectedPodcastId = usePodcastStore((s) => s.selectedPodcastId);
+  const deviceName = usePodcastStore((s) => s.settings.deviceName);
   const toasts = usePodcastStore((s) => s.toasts);
   const dismissToast = usePodcastStore((s) => s.dismissToast);
 
@@ -93,6 +96,42 @@ export const App: React.FC = () => {
 
   return (
     <div className="h-full w-full flex flex-col safe-top" style={{ backgroundColor: 'var(--bg-primary)' }}>
+      {/* Persistent Top App Brand Bar */}
+      <header
+        className="flex items-center justify-between gap-3 px-4 md:px-5 h-12 border-b shrink-0 select-none"
+        style={{
+          backgroundColor: 'var(--bg-secondary)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-white shadow-sm"
+            style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-hover))' }}
+          >
+            <Radio size={15} />
+          </div>
+          <span className="font-bold text-sm md:text-base tracking-tight truncate">Spoolwire</span>
+          <span
+            title={APP_BUILD_INFO.fullLabel}
+            className="px-2 py-0.5 rounded-full text-[11px] font-semibold border tabular-nums shrink-0"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-muted)',
+            }}
+          >
+            {APP_BUILD_INFO.label}
+          </span>
+        </div>
+        <span
+          className="text-[11px] truncate hidden sm:inline"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          {deviceName}
+        </span>
+      </header>
+
       {/* Body: Sidebar + Main Workspace */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <Sidebar />
