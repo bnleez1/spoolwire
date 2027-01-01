@@ -41,6 +41,9 @@ class PodcastAudioEngine {
 
   private lastTickTime = 0;
   private lastPosition = 0;
+  private pendingStartPosition = 0;
+  private pendingAutoplay = false;
+  private loadGeneration = 0;
   private currentBlobUrl: string | null = null;
   private currentSrc = '';
   private retriedWithoutCors = false;
@@ -49,7 +52,6 @@ class PodcastAudioEngine {
   constructor() {
     this.audio = new Audio();
     this.audio.preload = 'metadata';
-    this.audio.crossOrigin = 'anonymous';
     this.bindAudioEvents();
   }
 
@@ -69,6 +71,9 @@ class PodcastAudioEngine {
 
     this.audio.addEventListener('pause', () => {
       this.stopTrimLoop();
+      // When an episode finishes, browsers fire `pause` right before `ended`.
+      // Let `ended` drive the transition cleanly without triggering pause-sync races.
+      if (this.audio.ended) return;
       this.callbacks?.onPlayStateChange(false, false);
       this.updateMediaSessionPlaybackState('paused');
     });
@@ -112,27 +117,26 @@ class PodcastAudioEngine {
 
     this.audio.addEventListener('ended', () => {
       this.stopTrimLoop();
-      this.callbacks?.onPlayStateChange(false, false);
+      this.updateMediaSessionPlaybackState('paused');
       this.callbacks?.onEnded();
     });
 
     this.audio.addEventListener('error', () => {
+      const gen = this.loadGeneration;
       // If CORS mode failed on a remote podcast CDN, seamlessly retry without CORS
       if (this.usingCorsMode && !this.retriedWithoutCors && this.currentSrc && !this.currentBlobUrl) {
-        this.retriedWithoutCors = true;
-        this.usingCorsMode = false;
-        const resumePos = this.lastPosition;
-        this.audio.crossOrigin = null;
-        this.audio.removeAttribute('crossorigin');
-        this.audio.src = this.currentSrc;
-        this.audio.load();
-        if (resumePos > 0) this.audio.currentTime = resumePos;
-        this.audio.playbackRate = this.baseSpeed;
-        void this.audio.play().catch(() => {});
+        void this.retryWithoutCors(gen).catch((err) => {
+          if (gen === this.loadGeneration) {
+            this.callbacks?.onError(
+              err instanceof Error ? err.message : 'Unable to load audio stream'
+            );
+          }
+        });
         return;
       }
       const err = this.audio.error;
-      this.callbacks?.onError(err?.message || 'Unable to load audio stream');
+      if (!err) return;
+      this.callbacks?.onError(err.message || 'Unable to load audio stream');
     });
   }
 
@@ -258,6 +262,49 @@ class PodcastAudioEngine {
     }
   }
 
+  private applyPendingSeek(targetPos: number, gen: number): void {
+    if (targetPos <= 0) return;
+    const setPos = () => {
+      if (gen !== this.loadGeneration) return;
+      const dur = this.audio.duration;
+      if (Number.isFinite(dur) && dur > 0) {
+        if (targetPos < dur - 1) {
+          this.audio.currentTime = targetPos;
+        }
+      } else {
+        this.audio.currentTime = targetPos;
+      }
+    };
+    if (this.audio.readyState >= 1) {
+      setPos();
+    } else {
+      this.audio.addEventListener('loadedmetadata', setPos, { once: true });
+    }
+  }
+
+  private async retryWithoutCors(gen: number): Promise<void> {
+    if (
+      gen !== this.loadGeneration ||
+      this.retriedWithoutCors ||
+      !this.currentSrc ||
+      this.currentBlobUrl
+    ) {
+      return;
+    }
+    this.retriedWithoutCors = true;
+    this.usingCorsMode = false;
+    const resumePos = this.pendingStartPosition;
+    this.audio.crossOrigin = null;
+    this.audio.removeAttribute('crossorigin');
+    this.audio.src = this.currentSrc;
+    this.audio.load();
+    this.applyPendingSeek(resumePos, gen);
+    this.audio.playbackRate = this.baseSpeed;
+    if (this.pendingAutoplay) {
+      await this.play();
+    }
+  }
+
   public async loadAndPlay(
     url: string,
     options: {
@@ -271,23 +318,39 @@ class PodcastAudioEngine {
       metadata?: { title: string; artist: string; album: string; artwork?: string };
     }
   ): Promise<void> {
+    const gen = ++this.loadGeneration;
     if (this.currentBlobUrl) {
       URL.revokeObjectURL(this.currentBlobUrl);
       this.currentBlobUrl = null;
     }
 
+    const startPos = options.startPosition && options.startPosition > 0 ? options.startPosition : 0;
     this.retriedWithoutCors = false;
     this.currentSrc = url;
     this.fadeMultiplier = 1.0;
+    this.lastPosition = startPos;
+    this.lastTickTime = 0;
+    this.pendingStartPosition = startPos;
+    this.pendingAutoplay = options.autoplay !== false;
+
+    const needsCors =
+      Boolean(options.blob) ||
+      Boolean(options.voiceBoost) ||
+      Boolean(options.trimSilence && options.trimSilence !== 'off');
 
     if (options.blob) {
       this.currentBlobUrl = URL.createObjectURL(options.blob);
       this.usingCorsMode = true;
       this.audio.crossOrigin = 'anonymous';
       this.audio.src = this.currentBlobUrl;
-    } else {
+    } else if (needsCors) {
       this.usingCorsMode = true;
       this.audio.crossOrigin = 'anonymous';
+      this.audio.src = url;
+    } else {
+      this.usingCorsMode = false;
+      this.audio.crossOrigin = null;
+      this.audio.removeAttribute('crossorigin');
       this.audio.src = url;
     }
 
@@ -297,30 +360,30 @@ class PodcastAudioEngine {
     if (options.trimSilence) this.setTrimSilence(options.trimSilence);
 
     this.audio.load();
-
-    if (options.startPosition && options.startPosition > 0) {
-      const targetPos = options.startPosition;
-      this.lastPosition = targetPos;
-      const setPos = () => {
-        if (Number.isFinite(this.audio.duration) && targetPos < this.audio.duration) {
-          this.audio.currentTime = targetPos;
-        } else if (!Number.isFinite(this.audio.duration)) {
-          this.audio.currentTime = targetPos;
-        }
-      };
-      if (this.audio.readyState >= 1) {
-        setPos();
-      } else {
-        this.audio.addEventListener('loadedmetadata', setPos, { once: true });
-      }
-    }
+    this.applyPendingSeek(startPos, gen);
 
     if (options.metadata) {
       this.updateMediaSessionMetadata(options.metadata);
     }
 
-    if (options.autoplay !== false) {
-      await this.play();
+    if (this.pendingAutoplay) {
+      try {
+        await this.play();
+      } catch (err) {
+        if (
+          gen === this.loadGeneration &&
+          this.usingCorsMode &&
+          !this.retriedWithoutCors &&
+          !this.currentBlobUrl
+        ) {
+          await this.retryWithoutCors(gen);
+          return;
+        }
+        if (gen === this.loadGeneration && this.retriedWithoutCors) {
+          return;
+        }
+        throw err;
+      }
     }
   }
 

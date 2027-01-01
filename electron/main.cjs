@@ -181,8 +181,9 @@ ipcMain.handle('spoolwire:set-minimize-to-tray', async (_event, enabled) => {
 
 ipcMain.handle('spoolwire:get-app-version', async () => app.getVersion());
 
-// Improve Wayland/Linux media key & MPRIS integration
+// Improve Wayland/Linux media key & MPRIS integration and allow seamless episode auto-advance
 app.commandLine.appendSwitch('enable-features', 'HardwareMediaKeyHandling,MediaSessionService');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 app.whenReady().then(() => {
   createWindow();

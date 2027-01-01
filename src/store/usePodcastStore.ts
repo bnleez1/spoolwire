@@ -510,15 +510,24 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
           if (epId && state.settings.autoRemovePlayedFromQueue) {
             void get().removeFromQueue(epId);
           }
-          set({ sleepTimer: { active: false, mode: 'duration', endsAt: null, remainingSeconds: 0 } });
+          set({
+            isPlaying: false,
+            isBuffering: false,
+            sleepTimer: { active: false, mode: 'duration', endsAt: null, remainingSeconds: 0 },
+          });
           get().pushToast('Sleep timer paused at end of episode', 'info');
+          scheduleAutoSync(get);
           return;
         }
 
         if (state.settings.continuousPlayback) {
           void get().playNextInQueue();
-        } else if (epId && state.settings.autoRemovePlayedFromQueue) {
-          void get().removeFromQueue(epId);
+        } else {
+          set({ isPlaying: false, isBuffering: false });
+          if (epId && state.settings.autoRemovePlayedFromQueue) {
+            void get().removeFromQueue(epId);
+          }
+          scheduleAutoSync(get);
         }
       },
 
@@ -978,6 +987,9 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
 
     // Determine start position (intro skip for fresh episodes)
     let startPos = startAtSeconds !== undefined ? startAtSeconds : ep.played ? 0 : ep.position;
+    if (startAtSeconds === undefined && ep.duration > 10 && startPos >= ep.duration - 2) {
+      startPos = 0;
+    }
     if (startAtSeconds === undefined && startPos < eff.introSkipSeconds && !ep.played) {
       startPos = eff.introSkipSeconds;
     }
@@ -1156,7 +1168,9 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
     });
 
     if (!nextRecent) {
+      set({ isPlaying: false, isBuffering: false });
       audioEngine.pause();
+      scheduleAutoSync(get);
       return;
     }
 
@@ -1747,17 +1761,30 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
       }
       await db.saveEpisodesBatch(changedEps);
 
-      // Seamless Phone <-> PC playback handoff when this device is not actively playing
-      let nextCurrentEpisodeId = get().currentEpisodeId;
-      let nextCurrentTime = get().currentTime;
-      let nextDuration = get().duration;
-      const nextCurrentUpdatedAt = merged.currentEpisodeUpdatedAt || get().currentEpisodeUpdatedAt;
+      // Seamless Phone <-> PC playback handoff when this device is not actively playing or loading
+      const latestState = get();
+      const mergedCurrentUpdatedAt = merged.currentEpisodeUpdatedAt || 0;
+      let nextCurrentEpisodeId = latestState.currentEpisodeId;
+      let nextCurrentTime = latestState.currentTime;
+      let nextDuration = latestState.duration;
+      const nextCurrentUpdatedAt = Math.max(
+        mergedCurrentUpdatedAt,
+        latestState.currentEpisodeUpdatedAt
+      );
 
-      if (!get().isPlaying && merged.currentEpisodeId && nextEps[merged.currentEpisodeId]) {
+      if (
+        !latestState.isPlaying &&
+        !latestState.isBuffering &&
+        merged.currentEpisodeId &&
+        nextEps[merged.currentEpisodeId] &&
+        mergedCurrentUpdatedAt >= latestState.currentEpisodeUpdatedAt
+      ) {
         const handoffEp = nextEps[merged.currentEpisodeId];
         if (
-          merged.currentEpisodeId !== get().currentEpisodeId ||
-          Math.abs(handoffEp.position - get().currentTime) > 3
+          (merged.currentEpisodeId !== latestState.currentEpisodeId &&
+            mergedCurrentUpdatedAt > latestState.currentEpisodeUpdatedAt) ||
+          (merged.currentEpisodeId === latestState.currentEpisodeId &&
+            Math.abs(handoffEp.position - latestState.currentTime) > 3)
         ) {
           nextCurrentEpisodeId = handoffEp.id;
           nextCurrentTime = handoffEp.position;
@@ -1816,8 +1843,14 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
           }
         }
         await db.saveEpisodesBatch(patchedAfterFetch);
+        const afterFetchState = get();
         const handoffEp =
-          !get().isPlaying && merged.currentEpisodeId ? latestEps[merged.currentEpisodeId] : null;
+          !afterFetchState.isPlaying &&
+          !afterFetchState.isBuffering &&
+          merged.currentEpisodeId &&
+          (merged.currentEpisodeUpdatedAt || 0) > afterFetchState.currentEpisodeUpdatedAt
+            ? latestEps[merged.currentEpisodeId]
+            : null;
         set({
           episodes: latestEps,
           ...(handoffEp

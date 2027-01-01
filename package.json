@@ -1,7 +1,7 @@
 {
   "name": "spoolwire",
   "productName": "Spoolwire",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Cross-platform podcast client for Android phones/tablets and CachyOS Linux PCs with full pro settings and self-hosted sync",
   "main": "electron/main.cjs",
   "author": "Spoolwire Contributors",
