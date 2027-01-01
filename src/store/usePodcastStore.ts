@@ -29,6 +29,8 @@ import {
   isOnUnmeteredNetwork,
   sendLocalNotification,
   setScreenWakeLock,
+  startBackgroundAudio,
+  stopBackgroundAudio,
 } from '../services/platform';
 import {
   buildEpisodeSyncStates,
@@ -453,11 +455,16 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
           lastPausedAt: !isPlaying && prevPlaying ? Date.now() : get().lastPausedAt,
         });
 
-        const { settings } = get();
+        const { settings, currentEpisodeId, episodes, podcasts } = get();
         if (settings.keepScreenAwake) {
           void setScreenWakeLock(isPlaying);
         }
         if (isPlaying) {
+          const curEp = currentEpisodeId ? episodes[currentEpisodeId] : null;
+          const curPod = curEp ? podcasts[curEp.podcastId] : null;
+          if (curEp) {
+            void startBackgroundAudio(curEp.title, curPod?.title);
+          }
           if (playingSyncInterval === null) {
             playingSyncInterval = window.setInterval(() => {
               const s = get().settings;
@@ -466,9 +473,14 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
               }
             }, 25000);
           }
-        } else if (playingSyncInterval !== null) {
-          clearInterval(playingSyncInterval);
-          playingSyncInterval = null;
+        } else {
+          if (!isBuffering && prevPlaying) {
+            void stopBackgroundAudio();
+          }
+          if (playingSyncInterval !== null) {
+            clearInterval(playingSyncInterval);
+            playingSyncInterval = null;
+          }
         }
         if (!isPlaying && prevPlaying && settings.syncEnabled && settings.autoSyncOnPause) {
           void get().runSync(true);
@@ -515,6 +527,7 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
             isBuffering: false,
             sleepTimer: { active: false, mode: 'duration', endsAt: null, remainingSeconds: 0 },
           });
+          void stopBackgroundAudio();
           get().pushToast('Sleep timer paused at end of episode', 'info');
           scheduleAutoSync(get);
           return;
@@ -524,6 +537,7 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
           void get().playNextInQueue();
         } else {
           set({ isPlaying: false, isBuffering: false });
+          void stopBackgroundAudio();
           if (epId && state.settings.autoRemovePlayedFromQueue) {
             void get().removeFromQueue(epId);
           }
@@ -533,6 +547,7 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
 
       onError: (msg) => {
         set({ isPlaying: false, isBuffering: false });
+        void stopBackgroundAudio();
         get().pushToast(`Playback error: ${msg}`, 'error');
       },
 
@@ -1004,6 +1019,7 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
       duration: ep.duration,
       isBuffering: true,
     });
+    void startBackgroundAudio(ep.title, pod?.title);
     void db.saveLastPlayingEpisodeId(episodeId);
     void db.saveSyncTombstones({
       deletedPodcastIds: get().deletedPodcastIds,
@@ -1030,6 +1046,7 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
       });
     } catch (err) {
       set({ isBuffering: false, isPlaying: false });
+      void stopBackgroundAudio();
       get().pushToast(
         err instanceof Error ? err.message : 'Unable to start audio playback',
         'error'
@@ -1170,6 +1187,7 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
     if (!nextRecent) {
       set({ isPlaying: false, isBuffering: false });
       audioEngine.pause();
+      void stopBackgroundAudio();
       scheduleAutoSync(get);
       return;
     }

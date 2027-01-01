@@ -1,4 +1,11 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+interface BackgroundAudioPluginInterface {
+  start(options: { title: string; subtitle?: string }): Promise<void>;
+  stop(): Promise<void>;
+}
+
+const BackgroundAudio = registerPlugin<BackgroundAudioPluginInterface>('BackgroundAudio');
 
 export interface ElectronAPI {
   platform: string;
@@ -82,5 +89,23 @@ export async function setScreenWakeLock(active: boolean): Promise<void> {
     }
   } catch {
     // Wake Lock not supported or page hidden
+  }
+}
+
+export async function startBackgroundAudio(title: string, subtitle?: string): Promise<void> {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
+  try {
+    await BackgroundAudio.start({ title, subtitle });
+  } catch {
+    // Ignore if plugin unavailable
+  }
+}
+
+export async function stopBackgroundAudio(): Promise<void> {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
+  try {
+    await BackgroundAudio.stop();
+  } catch {
+    // Ignore if plugin unavailable
   }
 }

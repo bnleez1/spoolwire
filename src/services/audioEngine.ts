@@ -102,6 +102,7 @@ class PodcastAudioEngine {
 
     el.addEventListener('canplay', () => {
       if (el !== this.audio) return;
+      if (el.paused && this.pendingAutoplay) return;
       this.callbacks?.onPlayStateChange(!el.paused, false);
     });
 
@@ -169,7 +170,11 @@ class PodcastAudioEngine {
     if (!AudioCtx) return;
 
     try {
-      this.ctx = new AudioCtx();
+      try {
+        this.ctx = new AudioCtx({ latencyHint: 'playback' });
+      } catch {
+        this.ctx = new AudioCtx();
+      }
       this.sourceNode = this.ctx.createMediaElementSource(this.corsAudio);
 
       this.highpass = this.ctx.createBiquadFilter();
