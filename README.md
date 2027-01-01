@@ -15,7 +15,7 @@ A local-first, cross-platform podcast client for **Android phones & tablets** an
   - Variable playback speed (`0.5×` – `3.0×` in `0.05×` steps) — global + per-podcast overrides
   - Real-time **Trim Silence** (`Off` / `Mild` / `Medium` / `Aggressive`) via Web Audio RMS analysis
   - **Voice Boost & Volume Normalization** (high-pass filter + vocal presence EQ + dynamic range compressor)
-  - Custom skip backward/forward intervals (`5s–60s`), **Smart Resume** auto-rewind, **Intro & Outro Skip** (global & per-podcast), continuous playback, mark-as-played threshold (`90–100%`), and **Sleep Timer** (`5–60m`, `End of Episode`, `End of Chapter`, gentle 10s fade-out)
+  - Custom skip backward/forward intervals (`5s–60s`), **Smart Resume** auto-rewind, **Intro & Outro Skip** (global & per-podcast), continuous playback (automatically advancing through your Up Next queue or the next most recent unplayed episode), mark-as-played threshold (`90–100%`), and **Sleep Timer** (`5–60m`, `End of Episode`, `End of Chapter`, gentle 10s fade-out)
   - Full **Media Session API** support (Linux MPRIS / KDE Plasma / Waybar / Hyprland media keys + Android lock screen & Bluetooth headset controls)
 - **Discovery, Chapters & Show Notes**:
   - Live iTunes Podcast Directory search, category browsing, and direct RSS/Atom URL subscription

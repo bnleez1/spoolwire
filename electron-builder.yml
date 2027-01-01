@@ -12,6 +12,7 @@ files:
 extraMetadata:
   main: electron/main.cjs
 linux:
+  maintainer: Spoolwire Contributors <99195246+bnleez1@users.noreply.github.com>
   category: AudioVideo
   icon: public/icon.svg
   desktop:

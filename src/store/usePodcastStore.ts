@@ -43,6 +43,7 @@ import {
   triggerFileDownload,
   validateBackupPayload,
 } from '../services/opml';
+import { findNextMostRecentEpisode } from '../utils/playback';
 
 export interface ToastMessage {
   id: string;
@@ -392,7 +393,11 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
         ) {
           outroTriggeredForEpisode = epId;
           void get().togglePlayed(epId, true);
-          if (state.settings.continuousPlayback) {
+          if (state.sleepTimer.active && state.sleepTimer.mode === 'end_of_episode') {
+            audioEngine.pause();
+            set({ sleepTimer: { active: false, mode: 'duration', endsAt: null, remainingSeconds: 0 } });
+            get().pushToast('Sleep timer paused at end of episode', 'info');
+          } else if (state.settings.continuousPlayback) {
             void get().playNextInQueue();
           } else {
             audioEngine.pause();
@@ -495,9 +500,6 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
             void db.saveEpisode(updatedEp);
             void db.saveStats(nextStats);
 
-            if (state.settings.autoRemovePlayedFromQueue) {
-              void get().removeFromQueue(epId);
-            }
             if (state.settings.autoDeletePlayedDownloads === 'immediately' && ep.downloaded) {
               void get().deleteDownload(epId);
             }
@@ -505,6 +507,9 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
         }
 
         if (state.sleepTimer.active && state.sleepTimer.mode === 'end_of_episode') {
+          if (epId && state.settings.autoRemovePlayedFromQueue) {
+            void get().removeFromQueue(epId);
+          }
           set({ sleepTimer: { active: false, mode: 'duration', endsAt: null, remainingSeconds: 0 } });
           get().pushToast('Sleep timer paused at end of episode', 'info');
           return;
@@ -512,6 +517,8 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
 
         if (state.settings.continuousPlayback) {
           void get().playNextInQueue();
+        } else if (epId && state.settings.autoRemovePlayedFromQueue) {
+          void get().removeFromQueue(epId);
         }
       },
 
@@ -1124,15 +1131,41 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
 
   playNextInQueue: async () => {
     const state = get();
-    const nextQueue = state.queue.filter((id) => id !== state.currentEpisodeId);
-    if (nextQueue.length === 0) {
+    const nextQueue = state.queue.filter(
+      (id) => id !== state.currentEpisodeId && Boolean(state.episodes[id])
+    );
+    const queueChanged =
+      nextQueue.length !== state.queue.length ||
+      nextQueue.some((id, idx) => id !== state.queue[idx]);
+
+    if (queueChanged) {
+      const now = Date.now();
+      set({ queue: nextQueue, queueUpdatedAt: now });
+      await db.saveQueue(nextQueue, now);
+    }
+
+    if (nextQueue.length > 0) {
+      await get().playEpisode(nextQueue[0]);
+      return;
+    }
+
+    const requireDownloaded = !state.settings.streamOverMetered && !isOnUnmeteredNetwork();
+    const nextRecent = findNextMostRecentEpisode(state.episodes, state.currentEpisodeId, {
+      podcasts: state.podcasts,
+      requireDownloaded,
+    });
+
+    if (!nextRecent) {
       audioEngine.pause();
       return;
     }
-    const nextId = nextQueue[0];
-    set({ queue: nextQueue, queueUpdatedAt: Date.now() });
-    await db.saveQueue(nextQueue, get().queueUpdatedAt);
-    await get().playEpisode(nextId);
+
+    const nextPod = state.podcasts[nextRecent.podcastId];
+    get().pushToast(
+      nextPod ? `Up next: ${nextRecent.title} (${nextPod.title})` : `Up next: ${nextRecent.title}`,
+      'info'
+    );
+    await get().playEpisode(nextRecent.id);
   },
 
   setSleepTimer: (mode, minutes = 15) => {
@@ -1222,7 +1255,9 @@ export const usePodcastStore = create<PodcastStoreState>((set, get) => ({
   },
 
   removeFromQueue: async (episodeId) => {
-    const nextQueue = get().queue.filter((id) => id !== episodeId);
+    const currentQueue = get().queue;
+    if (!currentQueue.includes(episodeId)) return;
+    const nextQueue = currentQueue.filter((id) => id !== episodeId);
     const now = Date.now();
     set({ queue: nextQueue, queueUpdatedAt: now });
     await db.saveQueue(nextQueue, now);

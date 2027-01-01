@@ -362,7 +362,7 @@ export const SettingsView: React.FC = () => {
 
               <ToggleRow
                 label="Continuous Playback"
-                description="Automatically play the next episode in your Up Next queue when one finishes"
+                description="Automatically play the next episode in your Up Next queue—or the next most recent unplayed episode—when one finishes"
                 checked={settings.continuousPlayback}
                 onChange={(v) => void updateSettings({ continuousPlayback: v })}
               />
