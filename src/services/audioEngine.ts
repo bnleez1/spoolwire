@@ -19,6 +19,8 @@ const TRIM_CONFIG: Record<
 };
 
 class PodcastAudioEngine {
+  private corsAudio: HTMLAudioElement;
+  private directAudio: HTMLAudioElement;
   private audio: HTMLAudioElement;
   private ctx: AudioContext | null = null;
   private sourceNode: MediaElementAudioSourceNode | null = null;
@@ -28,7 +30,7 @@ class PodcastAudioEngine {
   private makeupGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
   private webAudioAvailable = false;
-  private usingCorsMode = true;
+  private usingCorsMode = false;
 
   private callbacks: AudioEngineCallbacks | null = null;
   private baseSpeed = 1.0;
@@ -50,9 +52,16 @@ class PodcastAudioEngine {
   private fadeMultiplier = 1.0;
 
   constructor() {
-    this.audio = new Audio();
-    this.audio.preload = 'metadata';
-    this.bindAudioEvents();
+    this.corsAudio = new Audio();
+    this.corsAudio.preload = 'metadata';
+    this.corsAudio.crossOrigin = 'anonymous';
+
+    this.directAudio = new Audio();
+    this.directAudio.preload = 'metadata';
+
+    this.audio = this.directAudio;
+    this.bindAudioEvents(this.corsAudio);
+    this.bindAudioEvents(this.directAudio);
   }
 
   public init(callbacks: AudioEngineCallbacks): void {
@@ -60,42 +69,53 @@ class PodcastAudioEngine {
     this.setupMediaSessionHandlers();
   }
 
-  private bindAudioEvents(): void {
-    this.audio.addEventListener('playing', () => {
+  private deactivateElement(el: HTMLAudioElement): void {
+    el.pause();
+    el.removeAttribute('src');
+    el.load();
+  }
+
+  private bindAudioEvents(el: HTMLAudioElement): void {
+    el.addEventListener('playing', () => {
+      if (el !== this.audio) return;
       this.lastTickTime = performance.now();
-      this.lastPosition = this.audio.currentTime;
+      this.lastPosition = el.currentTime;
       this.callbacks?.onPlayStateChange(true, false);
       this.updateMediaSessionPlaybackState('playing');
       this.startTrimLoop();
     });
 
-    this.audio.addEventListener('pause', () => {
+    el.addEventListener('pause', () => {
+      if (el !== this.audio) return;
       this.stopTrimLoop();
       // When an episode finishes, browsers fire `pause` right before `ended`.
       // Let `ended` drive the transition cleanly without triggering pause-sync races.
-      if (this.audio.ended) return;
+      if (el.ended) return;
       this.callbacks?.onPlayStateChange(false, false);
       this.updateMediaSessionPlaybackState('paused');
     });
 
-    this.audio.addEventListener('waiting', () => {
-      this.callbacks?.onPlayStateChange(!this.audio.paused, true);
+    el.addEventListener('waiting', () => {
+      if (el !== this.audio) return;
+      this.callbacks?.onPlayStateChange(!el.paused, true);
     });
 
-    this.audio.addEventListener('canplay', () => {
-      this.callbacks?.onPlayStateChange(!this.audio.paused, false);
+    el.addEventListener('canplay', () => {
+      if (el !== this.audio) return;
+      this.callbacks?.onPlayStateChange(!el.paused, false);
     });
 
-    this.audio.addEventListener('timeupdate', () => {
+    el.addEventListener('timeupdate', () => {
+      if (el !== this.audio) return;
       const now = performance.now();
-      const pos = this.audio.currentTime;
-      const dur = Number.isFinite(this.audio.duration) ? this.audio.duration : 0;
+      const pos = el.currentTime;
+      const dur = Number.isFinite(el.duration) ? el.duration : 0;
 
       let deltaListened = 0;
       let speedSaved = 0;
       let trimSaved = 0;
 
-      if (!this.audio.paused && this.lastTickTime > 0) {
+      if (!el.paused && this.lastTickTime > 0) {
         const wallDelta = Math.min((now - this.lastTickTime) / 1000, 2.0);
         const mediaDelta = Math.max(0, pos - this.lastPosition);
         if (wallDelta > 0 && mediaDelta >= 0 && mediaDelta < 8) {
@@ -103,8 +123,8 @@ class PodcastAudioEngine {
           if (this.baseSpeed > 1.0) {
             speedSaved = Math.max(0, wallDelta * (this.baseSpeed - 1.0));
           }
-          if (this.trimActive && this.audio.playbackRate > this.baseSpeed) {
-            trimSaved = Math.max(0, wallDelta * (this.audio.playbackRate - this.baseSpeed));
+          if (this.trimActive && el.playbackRate > this.baseSpeed) {
+            trimSaved = Math.max(0, wallDelta * (el.playbackRate - this.baseSpeed));
           }
         }
       }
@@ -115,15 +135,18 @@ class PodcastAudioEngine {
       this.updateMediaSessionPosition(pos, dur);
     });
 
-    this.audio.addEventListener('ended', () => {
+    el.addEventListener('ended', () => {
+      if (el !== this.audio) return;
       this.stopTrimLoop();
       this.updateMediaSessionPlaybackState('paused');
       this.callbacks?.onEnded();
     });
 
-    this.audio.addEventListener('error', () => {
+    el.addEventListener('error', () => {
+      if (el !== this.audio) return;
       const gen = this.loadGeneration;
-      // If CORS mode failed on a remote podcast CDN, seamlessly retry without CORS
+      // If CORS mode failed on a remote podcast CDN, seamlessly switch to directAudio
+      // (which is never captured by Web Audio createMediaElementSource, avoiding CORS silence).
       if (this.usingCorsMode && !this.retriedWithoutCors && this.currentSrc && !this.currentBlobUrl) {
         void this.retryWithoutCors(gen).catch((err) => {
           if (gen === this.loadGeneration) {
@@ -134,20 +157,20 @@ class PodcastAudioEngine {
         });
         return;
       }
-      const err = this.audio.error;
+      const err = el.error;
       if (!err) return;
       this.callbacks?.onError(err.message || 'Unable to load audio stream');
     });
   }
 
   private ensureWebAudioGraph(): void {
-    if (!this.usingCorsMode || this.webAudioAvailable) return;
+    if (!this.usingCorsMode || this.audio !== this.corsAudio || this.webAudioAvailable) return;
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
     try {
       this.ctx = new AudioCtx();
-      this.sourceNode = this.ctx.createMediaElementSource(this.audio);
+      this.sourceNode = this.ctx.createMediaElementSource(this.corsAudio);
 
       this.highpass = this.ctx.createBiquadFilter();
       this.highpass.type = 'highpass';
@@ -208,7 +231,7 @@ class PodcastAudioEngine {
 
   private startTrimLoop(): void {
     this.stopTrimLoop();
-    if (this.trimSilence === 'off' || !this.webAudioAvailable || !this.analyser) return;
+    if (this.trimSilence === 'off' || !this.usingCorsMode || this.audio !== this.corsAudio || !this.webAudioAvailable || !this.analyser) return;
 
     const buffer = new Float32Array(this.analyser.fftSize);
     this.trimInterval = window.setInterval(() => {
@@ -262,23 +285,23 @@ class PodcastAudioEngine {
     }
   }
 
-  private applyPendingSeek(targetPos: number, gen: number): void {
+  private applyPendingSeek(targetEl: HTMLAudioElement, targetPos: number, gen: number): void {
     if (targetPos <= 0) return;
     const setPos = () => {
-      if (gen !== this.loadGeneration) return;
-      const dur = this.audio.duration;
+      if (gen !== this.loadGeneration || targetEl !== this.audio) return;
+      const dur = targetEl.duration;
       if (Number.isFinite(dur) && dur > 0) {
         if (targetPos < dur - 1) {
-          this.audio.currentTime = targetPos;
+          targetEl.currentTime = targetPos;
         }
       } else {
-        this.audio.currentTime = targetPos;
+        targetEl.currentTime = targetPos;
       }
     };
-    if (this.audio.readyState >= 1) {
+    if (targetEl.readyState >= 1) {
       setPos();
     } else {
-      this.audio.addEventListener('loadedmetadata', setPos, { once: true });
+      targetEl.addEventListener('loadedmetadata', setPos, { once: true });
     }
   }
 
@@ -293,13 +316,27 @@ class PodcastAudioEngine {
     }
     this.retriedWithoutCors = true;
     this.usingCorsMode = false;
+    this.stopTrimLoop();
+
+    // Switch to directAudio (never attached to MediaElementAudioSourceNode) so Chromium
+    // plays full-volume native audio instead of outputting CORS-tainted zeroes.
+    const previous = this.audio;
+    this.audio = this.directAudio;
+    if (previous !== this.directAudio) {
+      this.deactivateElement(previous);
+    }
+    if (this.ctx && this.ctx.state === 'running') {
+      void this.ctx.suspend().catch(() => {});
+    }
+
     const resumePos = this.pendingStartPosition;
-    this.audio.crossOrigin = null;
-    this.audio.removeAttribute('crossorigin');
-    this.audio.src = this.currentSrc;
-    this.audio.load();
-    this.applyPendingSeek(resumePos, gen);
-    this.audio.playbackRate = this.baseSpeed;
+    this.directAudio.crossOrigin = null;
+    this.directAudio.removeAttribute('crossorigin');
+    this.directAudio.src = this.currentSrc;
+    this.directAudio.load();
+    this.applyPendingSeek(this.directAudio, resumePos, gen);
+    this.directAudio.playbackRate = this.baseSpeed;
+    this.directAudio.volume = Math.max(0, Math.min(1, this.baseVolume * this.fadeMultiplier));
     if (this.pendingAutoplay) {
       await this.play();
     }
@@ -319,6 +356,7 @@ class PodcastAudioEngine {
     }
   ): Promise<void> {
     const gen = ++this.loadGeneration;
+    this.stopTrimLoop();
     if (this.currentBlobUrl) {
       URL.revokeObjectURL(this.currentBlobUrl);
       this.currentBlobUrl = null;
@@ -338,20 +376,30 @@ class PodcastAudioEngine {
       Boolean(options.voiceBoost) ||
       Boolean(options.trimSilence && options.trimSilence !== 'off');
 
+    const nextEl = needsCors ? this.corsAudio : this.directAudio;
+    const prevEl = this.audio;
+    this.audio = nextEl;
+    if (prevEl !== nextEl) {
+      this.deactivateElement(prevEl);
+    }
+
     if (options.blob) {
       this.currentBlobUrl = URL.createObjectURL(options.blob);
       this.usingCorsMode = true;
-      this.audio.crossOrigin = 'anonymous';
-      this.audio.src = this.currentBlobUrl;
+      this.corsAudio.crossOrigin = 'anonymous';
+      this.corsAudio.src = this.currentBlobUrl;
     } else if (needsCors) {
       this.usingCorsMode = true;
-      this.audio.crossOrigin = 'anonymous';
-      this.audio.src = url;
+      this.corsAudio.crossOrigin = 'anonymous';
+      this.corsAudio.src = url;
     } else {
       this.usingCorsMode = false;
-      this.audio.crossOrigin = null;
-      this.audio.removeAttribute('crossorigin');
-      this.audio.src = url;
+      this.directAudio.crossOrigin = null;
+      this.directAudio.removeAttribute('crossorigin');
+      this.directAudio.src = url;
+      if (this.ctx && this.ctx.state === 'running') {
+        void this.ctx.suspend().catch(() => {});
+      }
     }
 
     if (typeof options.speed === 'number') this.setSpeed(options.speed);
@@ -360,7 +408,7 @@ class PodcastAudioEngine {
     if (options.trimSilence) this.setTrimSilence(options.trimSilence);
 
     this.audio.load();
-    this.applyPendingSeek(startPos, gen);
+    this.applyPendingSeek(this.audio, startPos, gen);
 
     if (options.metadata) {
       this.updateMediaSessionMetadata(options.metadata);
@@ -388,11 +436,15 @@ class PodcastAudioEngine {
   }
 
   public async play(): Promise<void> {
-    if ((this.voiceBoost || this.trimSilence !== 'off') && this.usingCorsMode) {
+    if (
+      this.audio === this.corsAudio &&
+      (this.voiceBoost || this.trimSilence !== 'off') &&
+      this.usingCorsMode
+    ) {
       this.ensureWebAudioGraph();
-    }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      await this.ctx.resume().catch(() => {});
+      if (this.ctx && this.ctx.state === 'suspended') {
+        await this.ctx.resume().catch(() => {});
+      }
     }
     this.audio.playbackRate = this.baseSpeed;
     this.audio.volume = Math.max(0, Math.min(1, this.baseVolume * this.fadeMultiplier));
