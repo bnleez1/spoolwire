@@ -13,6 +13,7 @@ import {
 import { usePodcastStore } from '../../store/usePodcastStore';
 import { EpisodeRow } from '../Shared/EpisodeRow';
 import { formatDurationHuman } from '../../utils/format';
+import { APP_BUILD_INFO } from '../../utils/buildInfo';
 
 export const HomeView: React.FC = () => {
   const podcasts = usePodcastStore((s) => s.podcasts);
@@ -44,7 +45,20 @@ export const HomeView: React.FC = () => {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Home</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Home</h1>
+            <span
+              title={APP_BUILD_INFO.fullLabel}
+              className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border tabular-nums"
+              style={{
+                backgroundColor: 'var(--bg-secondary)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              {APP_BUILD_INFO.label}
+            </span>
+          </div>
           <p className="text-sm mt-0.5" style={{ color: 'var(--text-secondary)' }}>
             {podcastCount > 0
               ? `${podcastCount} subscription${podcastCount === 1 ? '' : 's'} · ${recentReleases.length} unplayed`
